@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApiError,
   WARNING_LABELS,
@@ -103,6 +103,8 @@ export default function PlayingView() {
   const [lastWarnings, setLastWarnings] = useState<string[]>([])
 
   const [busy, setBusy] = useState<string | null>(null)
+  const resolvingRef = useRef(false)
+  const resolveSeqRef = useRef(0)
   const [actionError, setActionError] = useState<string | null>(null)
   const [autoSyncMsg, setAutoSyncMsg] = useState<string | null>(null)
   const [autoSyncError, setAutoSyncError] = useState<string | null>(null)
@@ -170,6 +172,8 @@ export default function PlayingView() {
   }, [])
 
   const resetSessionState = useCallback(() => {
+    resolveSeqRef.current += 1
+    resolvingRef.current = false
     setResolved(null)
     setDraftRace(null)
     setRecordedRaces([])
@@ -248,10 +252,40 @@ export default function PlayingView() {
     })
 
   // -- Course selection ----------------------------------------------------
-  const resolveSelection = (fromId: string, toId: string) =>
-    runAction('resolve', async () => {
-      setResolved(await api.resolveSelection(fromId, toId))
+  const resolveSelection = (fromId: string, toId: string) => {
+    if (resolvingRef.current) return
+    resolvingRef.current = true
+    const seq = ++resolveSeqRef.current
+    return runAction('resolve', async () => {
+      try {
+        const result = await api.resolveSelection(fromId, toId)
+        if (resolveSeqRef.current === seq) {
+          setResolved(result)
+        }
+      } finally {
+        if (resolveSeqRef.current === seq) {
+          resolvingRef.current = false
+        }
+      }
     })
+  }
+
+  const selectDirectCourse = (course: Course) => {
+    if (resolvingRef.current) return
+    const matchingPoint = mapPoints.find(mp => mp.course_id === course.id)
+    if (matchingPoint) {
+      void resolveSelection(matchingPoint.id, matchingPoint.id)
+      return
+    }
+    setActionError(null)
+    setResolved({
+      kind: 'course',
+      course,
+      route: null,
+      display_name: courseName(course),
+      confirm_message: `${courseName(course)}（通常コース・直接選択）`,
+    })
+  }
 
   const cancelSelection = () => {
     setResolved(null)
@@ -351,10 +385,24 @@ export default function PlayingView() {
   return (
     <div className="playing">
       <div className="playing__head">
-        <h2 className="playing__title">プレイ中表示</h2>
-        {session && (
-          <SessionBadge session={session} vrAccounts={vrAccounts} raceCount={recordedRaces.length} />
-        )}
+        <div className="page-head__titles">
+          <h1 className="playing__title">プレイ中表示</h1>
+        </div>
+        <div className="page-head__actions">
+          {session && (
+            <>
+              <SessionBadge session={session} vrAccounts={vrAccounts} raceCount={recordedRaces.length} />
+              <button
+                type="button"
+                className="btn btn--sm"
+                disabled={busy === 'leave'}
+                onClick={() => void leaveSession()}
+              >
+                セッション一覧
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {session && phase !== 'start' && phase !== 'finished' && (
@@ -381,11 +429,13 @@ export default function PlayingView() {
             {phase === 'select' && (
               <CourseSelector
                 mapPoints={mapPoints}
+                courses={courses}
                 busy={busy}
                 source={session.source}
                 rankedPlayerCount={rankedPlayerCountDraft}
                 onRankedPlayerCountChange={setRankedPlayerCountDraft}
                 onResolve={resolveSelection}
+                onSelectDirectCourse={selectDirectCourse}
                 onMapPointUpdated={handleMapPointUpdated}
               />
             )}
@@ -450,7 +500,7 @@ export default function PlayingView() {
             )}
           </section>
 
-          <aside className="panel">
+          <aside className="panel playing__sidebar-panel">
             <SessionSidebar
               session={session}
               recordedRaces={recordedRaces}

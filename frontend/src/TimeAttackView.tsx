@@ -118,6 +118,7 @@ function wrDiffPercentClass(diffStr: string): string {
 
 export default function TimeAttackView() {
   const [loading, setLoading] = useState(true)
+  const [courseQuery, setCourseQuery] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const [courses, setCourses] = useState<Course[]>([])
@@ -204,6 +205,17 @@ export default function TimeAttackView() {
     return { pbCount, wrCount, targetCount, achievedCount }
   }, [courses, drafts, category])
 
+  const visibleCourses = useMemo(() => {
+    const q = courseQuery.trim().toLowerCase()
+    if (!q) return courses
+    return courses.filter(
+      c =>
+        c.name_ja.toLowerCase().includes(q) ||
+        (c.name_en?.toLowerCase().includes(q) ?? false) ||
+        (c.short_name?.toLowerCase().includes(q) ?? false),
+    )
+  }, [courses, courseQuery])
+
   // -------------------------------------------------------------------------
   // Save
   // -------------------------------------------------------------------------
@@ -276,20 +288,36 @@ export default function TimeAttackView() {
   return (
     <div className="ta">
       <div className="ta__head">
-        <span className="ta__title">タイムアタック</span>
-        <div className="seg">
-          <button
-            className={`seg__btn${category === 'nita' ? ' seg__btn--on' : ''}`}
-            onClick={() => setCategory('nita')}
-          >
-            NITA
-          </button>
-          <button
-            className={`seg__btn${category === 'item' ? ' seg__btn--on' : ''}`}
-            onClick={() => setCategory('item')}
-          >
-            アイテムあり
-          </button>
+        <div className="page-head__titles">
+          <h1 className="ta__title">タイムアタック</h1>
+          <p className="page-head__sub">全 {courses.length} コースの PB / WR / 目標タイム管理</p>
+        </div>
+        <div className="page-head__actions">
+          <input
+            type="search"
+            className="input"
+            style={{ width: '13.5rem' }}
+            placeholder="コース名で絞り込み…"
+            aria-label="コース名で絞り込み"
+            value={courseQuery}
+            onChange={e => setCourseQuery(e.target.value)}
+          />
+          <div className="seg">
+            <button
+              type="button"
+              className={`seg__btn${category === 'nita' ? ' seg__btn--on' : ''}`}
+              onClick={() => setCategory('nita')}
+            >
+              NITA
+            </button>
+            <button
+              type="button"
+              className={`seg__btn${category === 'item' ? ' seg__btn--on' : ''}`}
+              onClick={() => setCategory('item')}
+            >
+              アイテムあり
+            </button>
+          </div>
         </div>
       </div>
 
@@ -330,7 +358,7 @@ export default function TimeAttackView() {
             </tr>
           </thead>
           <tbody>
-            {courses.map(course => {
+            {visibleCourses.map(course => {
               const key = draftKey(course.id, category)
               const draft = drafts[key] ?? { pb: '', wr: '', target: '', pbNote: '', wrNote: '', targetNote: '' }
               const ui = uiMap[key] ?? defaultUiState()

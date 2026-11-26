@@ -123,15 +123,15 @@ function MmrTrendChart({ trend12, trend24 }: { trend12: PlaySession[]; trend24: 
     pts.map((s, i) => `${txIndex(i, pts.length)},${ty(s.lounge_mmr_after!)}`).join(' ')
 
   const yTicks = vMax === vMin ? [vMin] : [vMax, Math.round((vMax + vMin) / 2), vMin]
-  const c12 = '#5b8bf0'
-  const c24 = '#e6b24d'
+  const c12 = '#22c3d8'
+  const c24 = '#f2b738'
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} aria-hidden="true">
       {yTicks.map((v, i) => (
         <g key={i}>
-          <line x1={padL} y1={ty(v)} x2={W - padR} y2={ty(v)} stroke="#2e2e3e" strokeWidth={1} />
-          <text x={padL - 4} y={ty(v) + 3.5} textAnchor="end" fontSize={10} fill="#6a6a7e">{v}</text>
+          <line x1={padL} y1={ty(v)} x2={W - padR} y2={ty(v)} stroke="#223040" strokeWidth={1} />
+          <text x={padL - 4} y={ty(v) + 3.5} textAnchor="end" fontSize={10} fill="#93a5b9">{v}</text>
         </g>
       ))}
       {trend12.length > 1 && (
@@ -147,9 +147,9 @@ function MmrTrendChart({ trend12, trend24 }: { trend12: PlaySession[]; trend24: 
         <circle key={i} cx={txIndex(i, trend24.length)} cy={ty(s.lounge_mmr_after!)} r={3} fill={c24} />
       ))}
       <circle cx={W - padR - 62} cy={padT + 5} r={4} fill={c12} />
-      <text x={W - padR - 54} y={padT + 9} fontSize={10} fill="#9a9aae">12p</text>
+      <text x={W - padR - 54} y={padT + 9} fontSize={10} fill="#93a5b9">12p</text>
       <circle cx={W - padR - 32} cy={padT + 5} r={4} fill={c24} />
-      <text x={W - padR - 24} y={padT + 9} fontSize={10} fill="#9a9aae">24p</text>
+      <text x={W - padR - 24} y={padT + 9} fontSize={10} fill="#93a5b9">24p</text>
     </svg>
   )
 }

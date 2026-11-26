@@ -43,14 +43,14 @@ function VrTrendChart({ races }: { races: RaceRecord[] }) {
 
   const points = vals.map((v, i) => `${tx(i)},${ty(v)}`).join(' ')
   const yTicks = isFlatLine ? [vMin] : [vMax, Math.round((vMax + vMin) / 2), vMin]
-  const color = '#5b8bf0'
+  const color = '#f04e37'
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} aria-hidden="true">
       {yTicks.map((v, i) => (
         <g key={i}>
-          <line x1={padL} y1={ty(v)} x2={W - padR} y2={ty(v)} stroke="#2e2e3e" strokeWidth={1} />
-          <text x={padL - 4} y={ty(v) + 3.5} textAnchor="end" fontSize={10} fill="#6a6a7e">{v}</text>
+          <line x1={padL} y1={ty(v)} x2={W - padR} y2={ty(v)} stroke="#223040" strokeWidth={1} />
+          <text x={padL - 4} y={ty(v) + 3.5} textAnchor="end" fontSize={10} fill="#93a5b9">{v}</text>
         </g>
       ))}
       {n > 1 && (

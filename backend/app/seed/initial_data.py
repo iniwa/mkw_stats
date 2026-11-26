@@ -15,7 +15,7 @@ from app.core.database import SessionLocal
 from app.models import Course, MapPoint, Route, VrAccount
 
 # ---------------------------------------------------------------------------
-# Courses — 30 Mario Kart World tracks sourced from the reference page:
+# Base courses — 30 Mario Kart World tracks sourced from the reference page:
 # https://japan-mk.blog.jp/mkworld.info-1/route.html
 # English names are derived from the suggested stable IDs in the handoff.
 # Naming policy is recorded in docs/decisions/2026-05-22-course-master-seed-strategy.md.
@@ -51,10 +51,30 @@ COURSES = [
     {"id": "mario_circuit",        "name_ja": "マリオサーキット",             "name_en": "Mario Circuit",          "sort_order": 280},
     {"id": "peach_stadium",        "name_ja": "ピーチスタジアム",             "name_en": "Peach Stadium",          "sort_order": 290},
     {"id": "rainbow_road",         "name_ja": "レインボーロード",             "name_en": "Rainbow Road",           "sort_order": 300},
+    # Ver. 1.8.0: https://support.nintendo.com/jp/switch2/software_support/aaaaa/180/index.html
+    {"id": "snes_mario_circuit_1", "name_ja": "SFC マリオサーキット 1", "name_en": "SNES Mario Circuit 1", "sort_order": 310},
+    {"id": "snes_mario_circuit_2", "name_ja": "SFC マリオサーキット 2", "name_en": "SNES Mario Circuit 2", "sort_order": 320},
+    {"id": "snes_mario_circuit_3", "name_ja": "SFC マリオサーキット 3", "name_en": "SNES Mario Circuit 3", "sort_order": 330},
+    {"id": "snes_ghost_valley_1", "name_ja": "SFC おばけぬま 1", "name_en": "SNES Ghost Valley 1", "sort_order": 340},
+    {"id": "snes_ghost_valley_2", "name_ja": "SFC おばけぬま 2", "name_en": "SNES Ghost Valley 2", "sort_order": 350},
+    {"id": "snes_ghost_valley_3", "name_ja": "SFC おばけぬま 3", "name_en": "SNES Ghost Valley 3", "sort_order": 360},
+    {"id": "snes_choco_island_1", "name_ja": "SFC チョコレーとう 1", "name_en": "SNES Choco Island 1", "sort_order": 370},
+    {"id": "snes_choco_island_2", "name_ja": "SFC チョコレーとう 2", "name_en": "SNES Choco Island 2", "sort_order": 380},
+    {"id": "snes_vanilla_lake_1", "name_ja": "SFC バニラレイク 1", "name_en": "SNES Vanilla Lake 1", "sort_order": 390},
+    {"id": "snes_koopa_beach_1", "name_ja": "SFC ノコノコビーチ 1", "name_en": "SNES Koopa Beach 1", "sort_order": 400},
+    # Ver. 1.9.0: https://support.nintendo.com/jp/switch2/software_support/aaaaa/190/index.html
+    {"id": "airship_fortress_2", "name_ja": "キラーシップ 2", "name_en": "Airship Fortress 2", "sort_order": 410},
+    {"id": "desert_hills_2", "name_ja": "サンサンさばく 2", "name_en": "Desert Hills 2", "sort_order": 420},
+    {"id": "salty_salty_speedway_2", "name_ja": "ソルティータウン 2", "name_en": "Salty Salty Speedway 2", "sort_order": 430},
+    {"id": "dk_pass_2", "name_ja": "DKスノーマウンテン 2", "name_en": "DK Pass 2", "sort_order": 440},
+    {"id": "koopa_troopa_beach_2", "name_ja": "ノコノコビーチ 2", "name_en": "Koopa Troopa Beach 2", "sort_order": 450},
+    {"id": "shy_guy_bazaar_2", "name_ja": "ヘイホーカーニバル 2", "name_en": "Shy Guy Bazaar 2", "sort_order": 460},
+    {"id": "mario_bros_circuit_2", "name_ja": "マリオブラザーズサーキット 2", "name_en": "Mario Bros. Circuit 2", "sort_order": 470},
+    {"id": "wario_stadium_2", "name_ja": "ワリオスタジアム 2", "name_en": "Wario Stadium 2", "sort_order": 480},
 ]
 
 # ---------------------------------------------------------------------------
-# Map points — one per course, normalized (x, y) coords in [0, 1].
+# Map points — one per base course, normalized (x, y) coords in [0, 1].
 # Coordinates are placeholders arranged on a 6×5 grid; update when the
 # actual map image and point placement are chosen.
 # ---------------------------------------------------------------------------

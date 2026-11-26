@@ -263,6 +263,42 @@ def test_course_search(seeded_client):
     body = resp.json()
     course_ids = {c["id"] for c in body["courses"]}
     assert "dk_pass" in course_ids
+    assert "dk_pass_2" in course_ids
+
+
+def test_seeded_expansion_courses_keep_distinct_time_attack_records(seeded_client, db_session):
+    from app.seed.initial_data import seed
+
+    original_id = "koopa_troopa_beach"
+    expansion_ids = ("snes_koopa_beach_1", "koopa_troopa_beach_2")
+    before = seeded_client.get("/api/v1/courses")
+    assert before.status_code == 200
+    course_ids = [course["id"] for course in before.json()]
+    assert {original_id, *expansion_ids} <= set(course_ids)
+
+    best_times = {
+        original_id: 60000,
+        "snes_koopa_beach_1": 61000,
+        "koopa_troopa_beach_2": 62000,
+    }
+    for course_id, time_ms in best_times.items():
+        response = seeded_client.put(
+            f"/api/v1/time-attack-records/{course_id}/nita",
+            json={"personal_best_ms": time_ms},
+        )
+        assert response.status_code == 200
+
+    seed(db_session)
+
+    after = seeded_client.get("/api/v1/courses")
+    assert after.status_code == 200
+    assert [course["id"] for course in after.json()] == course_ids
+    records = seeded_client.get("/api/v1/time-attack-records", params={"category": "nita"})
+    assert records.status_code == 200
+    saved_times = {
+        record["course_id"]: record["personal_best_ms"] for record in records.json()
+    }
+    assert saved_times == best_times
 
 
 def _record_lounge_races(seeded_client, session_id, count):

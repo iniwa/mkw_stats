@@ -67,16 +67,23 @@ function routeName(route: Route | undefined, courses: Map<string, Course>): stri
   return `${courseName(from)} → ${courseName(to)}`
 }
 export function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
-  const labels: Record<1 | 2 | 3, string> = { 1: 'Target', 2: 'Assist', 3: 'Result' }
+  const labels: Record<1 | 2 | 3, string> = {
+    1: 'コース選択',
+    2: '確認・アシスト',
+    3: '結果入力',
+  }
   return (
-    <div className="step-indicator">
+    <div className="step-indicator" role="list" aria-label="レース記録ステップ">
       {([1, 2, 3] as const).map(n => (
-        <span
+        <div
           key={n}
+          role="listitem"
+          aria-current={step === n ? 'step' : undefined}
           className={`step-indicator__step${step === n ? ' step-indicator__step--active' : step > n ? ' step-indicator__step--done' : ''}`}
         >
-          {labels[n]}
-        </span>
+          <span className="step-indicator__num">{step > n ? '✓' : n}</span>
+          <span>{labels[n]}</span>
+        </div>
       ))}
     </div>
   )
@@ -162,65 +169,72 @@ export function SessionStart({
         </section>
       )}
 
-      <section className="panel">
-        <h3 className="panel__title">野良VR を開始</h3>
-        {activeAccount ? (
-          <p className="start__account">
-            現在アカウント: <strong>{activeAccount.display_name}</strong> / VR{' '}
-            {activeAccount.current_vr}
-          </p>
-        ) : (
-          <p className="notice notice--warn">
-            アクティブな VR アカウントがありません。バックエンドで設定してください。
-          </p>
-        )}
-        <button
-          className="btn btn--primary"
-          disabled={creating}
-          onClick={() => onCreate('ranked')}
-        >
-          野良VR を開始
-        </button>
-      </section>
+      <div className="start__grid">
+        <section className="panel panel--race">
+          <h3 className="panel__title">野良VR を開始</h3>
+          {activeAccount ? (
+            <p className="start__account">
+              現在アカウント: <strong>{activeAccount.display_name}</strong> / VR{' '}
+              <strong>{activeAccount.current_vr.toLocaleString()}</strong>
+            </p>
+          ) : (
+            <p className="notice notice--warn">
+              アクティブな VR アカウントがありません。設定画面から選択してください。
+            </p>
+          )}
+          <p className="hint">1〜24人（観戦者を除く実出走人数）と結果VRを手動で記録します。</p>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={creating}
+            onClick={() => onCreate('ranked')}
+          >
+            野良VR を開始
+          </button>
+        </section>
 
-      <section className="panel">
-        <h3 className="panel__title">Lounge を開始</h3>
-        <div className="field">
-          <span className="field__label">参加人数</span>
-          <div className="seg">
-            {[12, 24].map(n => (
-              <button
-                key={n}
-                className={`seg__btn${playerCount === n ? ' seg__btn--on' : ''}`}
-                onClick={() => setPlayerCount(n)}
-              >
-                {n}人
-              </button>
-            ))}
+        <section className="panel panel--accent">
+          <h3 className="panel__title">Lounge を開始</h3>
+          <div className="field">
+            <span className="field__label">参加人数</span>
+            <div className="seg">
+              {[12, 24].map(n => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`seg__btn${playerCount === n ? ' seg__btn--on' : ''}`}
+                  onClick={() => setPlayerCount(n)}
+                >
+                  {n}人
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="field">
-          <span className="field__label">フォーマット</span>
-          <div className="seg">
-            {LOUNGE_FORMATS.map(f => (
-              <button
-                key={f}
-                className={`seg__btn${format === f ? ' seg__btn--on' : ''}`}
-                onClick={() => setFormat(f)}
-              >
-                {f}
-              </button>
-            ))}
+          <div className="field">
+            <span className="field__label">フォーマット</span>
+            <div className="seg">
+              {LOUNGE_FORMATS.map(f => (
+                <button
+                  key={f}
+                  type="button"
+                  className={`seg__btn${format === f ? ' seg__btn--on' : ''}`}
+                  onClick={() => setFormat(f)}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        <button
-          className="btn btn--primary"
-          disabled={creating}
-          onClick={() => onCreate('lounge', playerCount, format)}
-        >
-          Lounge を開始
-        </button>
-      </section>
+          <button
+            type="button"
+            className="btn btn--accent"
+            disabled={creating}
+            onClick={() => onCreate('lounge', playerCount, format)}
+          >
+            Lounge を開始
+          </button>
+        </section>
+      </div>
     </div>
   )
 }
@@ -311,28 +325,45 @@ export function MapPointPicker({
   )
 }
 
+function matchesCourse(course: Course, query: string): boolean {
+  const q = query.toLowerCase()
+  return (
+    course.name_ja.toLowerCase().includes(q) ||
+    (course.name_en?.toLowerCase().includes(q) ?? false) ||
+    (course.short_name?.toLowerCase().includes(q) ?? false) ||
+    course.id.toLowerCase().includes(q)
+  )
+}
+
 // ---------------------------------------------------------------------------
 export function CourseSelector({
   mapPoints,
+  courses,
   busy,
   source,
   rankedPlayerCount,
   onRankedPlayerCountChange,
   onResolve,
+  onSelectDirectCourse,
   onMapPointUpdated,
 }: {
   mapPoints: MapPoint[]
+  courses: Course[]
   busy: string | null
   source: SourceType
   rankedPlayerCount: number
   onRankedPlayerCountChange: (n: number) => void
   onResolve: (fromId: string, toId: string) => void
+  onSelectDirectCourse: (course: Course) => void
   onMapPointUpdated: (mp: MapPoint) => void
 }) {
+  const [selectionMode, setSelectionMode] = useState<'map' | 'direct'>('map')
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
   // コースオンリーモード: ON の間は「到着 = 出発」を自動適用し、通常3周コース固定で選ぶ。
   const [courseOnly, setCourseOnly] = useState(false)
+  const [directQuery, setDirectQuery] = useState('')
+  const [directCourseId, setDirectCourseId] = useState('')
   const resolving = busy === 'resolve'
 
   // コースオンリーモード中は到着地点を常に出発地点へ同期する。
@@ -340,12 +371,29 @@ export function CourseSelector({
     if (courseOnly && toId !== fromId) setToId(fromId)
   }, [courseOnly, fromId, toId])
 
+  const activeCourses = useMemo(
+    () => courses.filter(c => c.is_active).sort((a, b) => a.sort_order - b.sort_order),
+    [courses],
+  )
+  const filteredDirectCourses = useMemo(
+    () => (directQuery ? activeCourses.filter(c => matchesCourse(c, directQuery)) : activeCourses),
+    [activeCourses, directQuery],
+  )
+  const selectedDirectCourse = useMemo(
+    () => activeCourses.find(c => c.id === directCourseId) ?? null,
+    [activeCourses, directCourseId],
+  )
+  const mapPointCourseIds = useMemo(
+    () => new Set(mapPoints.map(mp => mp.course_id).filter((id): id is string => id !== null)),
+    [mapPoints],
+  )
+
   const fromMp = mapPoints.find(mp => mp.id === fromId)
   const toMp = mapPoints.find(mp => mp.id === toId)
   const samePoint = fromId !== '' && fromId === toId
 
   // 確認可能か: コースオンリーは出発のみ、通常は出発・到着の両方が必要。
-  const canConfirm = courseOnly ? fromId !== '' : fromId !== '' && toId !== ''
+  const canConfirmMap = courseOnly ? fromId !== '' : fromId !== '' && toId !== ''
 
   const swap = () => {
     const t = fromId
@@ -353,117 +401,261 @@ export function CourseSelector({
     setToId(t)
   }
 
-  const confirm = () => {
-    if (!canConfirm) return
+  const confirmMap = () => {
+    if (!canConfirmMap || resolving) return
     onResolve(fromId, courseOnly ? fromId : toId)
+  }
+
+  const confirmDirect = () => {
+    if (!selectedDirectCourse || resolving) return
+    onSelectDirectCourse(selectedDirectCourse)
   }
 
   const clampRanked = (n: number) => Math.min(24, Math.max(1, n || 1))
 
   return (
     <div className="selector">
-      <h3 className="panel__title">コース選択</h3>
-
-      {/* A-1: 操作ボタンを最上部へ / A-2: コースオンリーモード切り替え */}
-      <div className="btn-row">
-        <button
-          className={`btn${courseOnly ? ' btn--primary' : ''}`}
-          aria-pressed={courseOnly}
-          onClick={() => setCourseOnly(v => !v)}
-        >
-          コースオンリー: {courseOnly ? 'ON' : 'OFF'}
-        </button>
-        <button
-          className="btn"
-          disabled={courseOnly || !fromId || !toId}
-          onClick={swap}
-        >
-          ⇄ 入れ替え
-        </button>
-        <button
-          className="btn btn--primary"
-          disabled={!canConfirm || resolving}
-          onClick={confirm}
-        >
-          コースを確認
-        </button>
+      <div className="panel__head">
+        <h3 className="panel__title">コース選択</h3>
+        <div className="seg" role="tablist" aria-label="選択方式">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectionMode === 'map'}
+            disabled={resolving}
+            className={`seg__btn${selectionMode === 'map' ? ' seg__btn--on' : ''}`}
+            onClick={() => setSelectionMode('map')}
+          >
+            マップ / ルート
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectionMode === 'direct'}
+            disabled={resolving}
+            className={`seg__btn${selectionMode === 'direct' ? ' seg__btn--on' : ''}`}
+            onClick={() => setSelectionMode('direct')}
+          >
+            コース直接選択（{activeCourses.length}）
+          </button>
+        </div>
       </div>
 
-      <p className="hint">
-        {courseOnly
-          ? '出発地点を選ぶと、その地点の通常3周コースになります（到着 = 出発）。'
-          : '出発地点と到着地点を選びます。同じ地点を選ぶと通常3周コース、異なる地点を選ぶと道中コースになります。'}
-      </p>
-
-      {/* A-3: 野良VR時は参加人数をこの時点から入力できる */}
-      {source === 'ranked' && (
-        <div className="field">
-          <span className="field__label">参加人数</span>
-          <div className="stepper">
+      {selectionMode === 'map' ? (
+        <>
+          <div className="selector__toolbar">
+            <div className="btn-row" style={{ marginTop: 0 }}>
+              <button
+                type="button"
+                className={`btn${courseOnly ? ' btn--accent' : ''}`}
+                aria-pressed={courseOnly}
+                onClick={() => setCourseOnly(v => !v)}
+              >
+                コースオンリー: {courseOnly ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={courseOnly || !fromId || !toId}
+                onClick={swap}
+              >
+                ⇄ 入れ替え
+              </button>
+            </div>
             <button
-              className="btn stepper__btn"
-              onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount - 1))}
+              type="button"
+              className="btn btn--primary"
+              disabled={!canConfirmMap || resolving}
+              onClick={confirmMap}
             >
-              −
-            </button>
-            <input
-              className="input stepper__input"
-              type="number"
-              min={1}
-              max={24}
-              value={rankedPlayerCount}
-              onChange={e => onRankedPlayerCountChange(clampRanked(Number(e.target.value)))}
-            />
-            <button
-              className="btn stepper__btn"
-              onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount + 1))}
-            >
-              ＋
+              コースを確認
             </button>
           </div>
-          <p className="hint">確認画面・結果入力画面でも変更できます。</p>
-        </div>
-      )}
 
-      <WorldMapPicker
-        mapPoints={mapPoints}
-        fromId={fromId}
-        toId={toId}
-        onSelectFrom={setFromId}
-        onSelectTo={courseOnly ? setFromId : setToId}
-        onMapPointUpdated={onMapPointUpdated}
-      />
-      <div className="field">
-        <MapPointPicker
-          id="from-mp"
-          label="出発地点"
-          mapPoints={mapPoints}
-          selectedId={fromId}
-          onSelect={setFromId}
-        />
-      </div>
-      {!courseOnly && (
-        <div className="field">
-          <MapPointPicker
-            id="to-mp"
-            label="到着地点"
-            mapPoints={mapPoints}
-            selectedId={toId}
-            onSelect={setToId}
-          />
-        </div>
-      )}
-      {(fromId || toId) && (
-        <div className="selector__summary">
-          <span>{fromMp ? mapPointLabel(fromMp) : '—'}</span>
-          <span className="selector__arrow">→</span>
-          <span>{courseOnly ? (fromMp ? mapPointLabel(fromMp) : '—') : (toMp ? mapPointLabel(toMp) : '—')}</span>
-          {canConfirm && (
-            <span className={`tag tag--${courseOnly || samePoint ? 'course' : 'route'}`}>
-              {courseOnly || samePoint ? '通常コース' : '道中コース'}
-            </span>
+          <p className="hint">
+            {courseOnly
+              ? '出発地点を選ぶと、その地点の通常3周コースになります（到着 = 出発）。追加コースを選ぶ場合は「コース直接選択」を使用してください。'
+              : '出発地点と到着地点を選びます。同じ地点を選ぶと通常3周コース、異なる地点を選ぶと道中コースになります。'}
+          </p>
+
+          {/* A-3: 野良VR時は参加人数をこの時点から入力できる */}
+          {source === 'ranked' && (
+            <div className="field">
+              <span className="field__label">出走人数（1〜24人・観戦者を除く）</span>
+              <div className="stepper">
+                <button
+                  type="button"
+                  className="btn stepper__btn"
+                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount - 1))}
+                >
+                  −
+                </button>
+                <input
+                  className="input stepper__input"
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={rankedPlayerCount}
+                  onChange={e => onRankedPlayerCountChange(clampRanked(Number(e.target.value)))}
+                />
+                <button
+                  type="button"
+                  className="btn stepper__btn"
+                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount + 1))}
+                >
+                  ＋
+                </button>
+              </div>
+              <p className="hint">確認画面・結果入力画面でも変更できます。</p>
+            </div>
           )}
-        </div>
+
+          <WorldMapPicker
+            mapPoints={mapPoints}
+            fromId={fromId}
+            toId={toId}
+            onSelectFrom={setFromId}
+            onSelectTo={courseOnly ? setFromId : setToId}
+            onMapPointUpdated={onMapPointUpdated}
+          />
+          <div className={`selector__pickers${courseOnly ? ' selector__pickers--single' : ''}`}>
+            <MapPointPicker
+              id="from-mp"
+              label="出発地点"
+              mapPoints={mapPoints}
+              selectedId={fromId}
+              onSelect={setFromId}
+            />
+            {!courseOnly && (
+              <MapPointPicker
+                id="to-mp"
+                label="到着地点"
+                mapPoints={mapPoints}
+                selectedId={toId}
+                onSelect={setToId}
+              />
+            )}
+          </div>
+          {(fromId || toId) && (
+            <div className="selector__summary">
+              <span>{fromMp ? mapPointLabel(fromMp) : '—'}</span>
+              <span className="selector__arrow">→</span>
+              <span>{courseOnly ? (fromMp ? mapPointLabel(fromMp) : '—') : (toMp ? mapPointLabel(toMp) : '—')}</span>
+              {canConfirmMap && (
+                <span className={`tag tag--${courseOnly || samePoint ? 'course' : 'route'}`}>
+                  {courseOnly || samePoint ? '通常コース' : '道中コース'}
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="selector__toolbar">
+            <span className="hint" style={{ margin: 0 }}>
+              Ver.1.8.0 / Ver.1.9.0 の追加コースを含む全 {activeCourses.length} コースから直接選択できます。
+            </span>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={!selectedDirectCourse || resolving}
+              onClick={confirmDirect}
+            >
+              {resolving ? '確認中…' : 'このコースを確認'}
+            </button>
+          </div>
+
+          {source === 'ranked' && (
+            <div className="field">
+              <span className="field__label">出走人数（1〜24人・観戦者を除く）</span>
+              <div className="stepper">
+                <button
+                  type="button"
+                  className="btn stepper__btn"
+                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount - 1))}
+                >
+                  −
+                </button>
+                <input
+                  className="input stepper__input"
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={rankedPlayerCount}
+                  onChange={e => onRankedPlayerCountChange(clampRanked(Number(e.target.value)))}
+                />
+                <button
+                  type="button"
+                  className="btn stepper__btn"
+                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount + 1))}
+                >
+                  ＋
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="mp-picker">
+            <label className="field__label" htmlFor="direct-course-search">
+              コース検索（日本語名 / 英語名 / 略称）
+            </label>
+            <div className="mp-picker__search">
+              <input
+                id="direct-course-search"
+                className="input mp-picker__input"
+                type="text"
+                placeholder="コース名で絞り込み…"
+                value={directQuery}
+                onChange={e => setDirectQuery(e.target.value)}
+              />
+              {(directQuery || directCourseId) && (
+                <button
+                  type="button"
+                  className="btn mp-picker__clear"
+                  onClick={() => { setDirectQuery(''); setDirectCourseId('') }}
+                  aria-label="選択と検索をクリア"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+            <div className="mp-picker__list" style={{ maxHeight: '22rem' }}>
+              {filteredDirectCourses.length === 0 ? (
+                <p className="mp-picker__empty hint">該当するコースがありません</p>
+              ) : (
+                filteredDirectCourses.map(course => {
+                  const selected = course.id === directCourseId
+                  const isAddedVariant = !mapPointCourseIds.has(course.id)
+                  return (
+                    <button
+                      key={course.id}
+                      type="button"
+                      disabled={resolving}
+                      className={`mp-picker__item${selected ? ' mp-picker__item--selected' : ''}`}
+                      onClick={() => setDirectCourseId(course.id)}
+                      onDoubleClick={() => { if (!resolving) onSelectDirectCourse(course) }}
+                      aria-pressed={selected}
+                    >
+                      {selected && <span className="mp-picker__badge">選択中</span>}
+                      <span className="mp-picker__item-ja">{course.name_ja}</span>
+                      {isAddedVariant && <span className="tag tag--route">追加コース</span>}
+                      {course.name_en && (
+                        <span className="mp-picker__item-en">{course.name_en}</span>
+                      )}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </div>
+
+          {selectedDirectCourse && (
+            <div className="selector__summary">
+              <span>{courseName(selectedDirectCourse)}</span>
+              <span className="tag tag--course">通常コース（直接選択）</span>
+            </div>
+          )}
+        </>
       )}
     </div>
   )
@@ -524,15 +716,16 @@ export function SelectionConfirm({
 
   return (
     <div className="confirm">
-      <h3 className="panel__title">コース確認</h3>
-      {/* 操作ボタンを最上部へ（A-1 と同じ方針） */}
-      <div className="btn-row">
-        <button className="btn" disabled={recording} onClick={onReselect}>
-          選び直す
-        </button>
-        <button className="btn btn--primary" disabled={recording} onClick={onConfirm}>
-          結果を入力する
-        </button>
+      <div className="confirm__header-bar">
+        <h3 className="panel__title" style={{ marginBottom: 0 }}>コース確認</h3>
+        <div className="btn-row" style={{ marginTop: 0 }}>
+          <button type="button" className="btn" disabled={recording} onClick={onReselect}>
+            選び直す
+          </button>
+          <button type="button" className="btn btn--primary" disabled={recording} onClick={onConfirm}>
+            結果を入力する
+          </button>
+        </div>
       </div>
       <p className="confirm__kind">
         <span className={`tag tag--${resolved.kind}`}>
@@ -653,8 +846,11 @@ export function ItemTablePreview({
   return (
     <section className="confirm__item-table">
       <div className="confirm__item-head">
-        <span className="field__label">アイテムテーブル</span>
-        <span className="tag">{source === 'lounge' ? `Lounge ${label}` : `${label}目安`}</span>
+        <span className="field__label" style={{ marginBottom: 0 }}>アイテムテーブル</span>
+        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+          <span className="tag tag--version">{ITEM_TABLE_VERSION} 参考表</span>
+          <span className="tag">{source === 'lounge' ? `Lounge ${label}` : `${label}目安`}</span>
+        </div>
       </div>
       <label className="field__label" htmlFor="playing-item-phase">表示する時間帯</label>
       <select
@@ -896,96 +1092,104 @@ export function RankedResultForm({
       <h3 className="panel__title">{courseLabel} の結果</h3>
       <p className="result__race">Race #{draftRace.race_no ?? '-'}（draft）</p>
 
-      <div className="field">
-        <span className="field__label">参加人数</span>
-        <div className="stepper">
-          <button
-            className="btn stepper__btn"
-            onClick={() => handlePlayerCountChange(playerCount - 1)}
-          >
-            −
-          </button>
-          <input
-            className="input stepper__input"
-            type="number"
-            min={1}
-            max={24}
-            value={playerCount}
-            onChange={e => handlePlayerCountChange(Number(e.target.value))}
-          />
-          <button
-            className="btn stepper__btn"
-            onClick={() => handlePlayerCountChange(playerCount + 1)}
-          >
-            ＋
-          </button>
+      <div className="result__grid">
+        <div className="field">
+          <span className="field__label">出走人数（1〜24人・観戦者を除く）</span>
+          <div className="stepper">
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => handlePlayerCountChange(playerCount - 1)}
+            >
+              −
+            </button>
+            <input
+              className="input stepper__input"
+              type="number"
+              min={1}
+              max={24}
+              value={playerCount}
+              onChange={e => handlePlayerCountChange(Number(e.target.value))}
+            />
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => handlePlayerCountChange(playerCount + 1)}
+            >
+              ＋
+            </button>
+          </div>
+          <p className="hint">1〜24人で入力できます。</p>
         </div>
-        <p className="hint">1〜24人で入力できます。</p>
+
+        <div className="field">
+          <span className="field__label">順位（1〜{playerCount}）</span>
+          <div className="stepper">
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => { setPlacement(p => Math.max(1, p - 1)); setPlacementHint(false) }}
+            >
+              −
+            </button>
+            <input
+              className="input stepper__input"
+              type="number"
+              min={1}
+              max={playerCount}
+              value={placement}
+              onChange={e => {
+                const n = Number(e.target.value)
+                const clamped = Math.min(playerCount, Math.max(1, n || 1))
+                setPlacementHint(e.target.value !== '' && n !== clamped)
+                setPlacement(clamped)
+              }}
+            />
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => { setPlacement(p => Math.min(playerCount, p + 1)); setPlacementHint(false) }}
+            >
+              ＋
+            </button>
+          </div>
+          {placementHint && (
+            <p className="playing__hint--warn">1〜{playerCount}位の範囲で入力してください</p>
+          )}
+        </div>
+
+        <div className="field">
+          <span className="field__label">結果VR（ゲーム表示値）</span>
+          <div className="stepper">
+            <button type="button" className="btn stepper__btn" onClick={() => setRatingAfter(v => Math.max(0, v - 1))}>
+              −
+            </button>
+            <input
+              className="input stepper__input"
+              type="number"
+              min={0}
+              value={ratingAfter}
+              onChange={e => setRatingAfter(Math.max(0, Number(e.target.value) || 0))}
+            />
+            <button type="button" className="btn stepper__btn" onClick={() => setRatingAfter(v => v + 1)}>
+              ＋
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className="field">
-        <span className="field__label">順位（1〜{playerCount}）</span>
-        <div className="stepper">
-          <button
-            className="btn stepper__btn"
-            onClick={() => { setPlacement(p => Math.max(1, p - 1)); setPlacementHint(false) }}
-          >
-            −
-          </button>
-          <input
-            className="input stepper__input"
-            type="number"
-            min={1}
-            max={playerCount}
-            value={placement}
-            onChange={e => {
-              const n = Number(e.target.value)
-              const clamped = Math.min(playerCount, Math.max(1, n || 1))
-              setPlacementHint(e.target.value !== '' && n !== clamped)
-              setPlacement(clamped)
-            }}
-          />
-          <button
-            className="btn stepper__btn"
-            onClick={() => { setPlacement(p => Math.min(playerCount, p + 1)); setPlacementHint(false) }}
-          >
-            ＋
-          </button>
-        </div>
-        {placementHint && (
-          <p className="playing__hint--warn">1〜{playerCount}位の範囲で入力してください</p>
-        )}
+      <div className="result__telemetry">
+        <p className="result__vr">
+          現在VR: {currentVr ?? '—'}
+          {' → '}
+          <strong>{ratingAfter}</strong>
+          {computedDelta !== null && (
+            <span className={computedDelta >= 0 ? 'records__delta--pos' : 'records__delta--neg'}>
+              {' '}({computedDelta >= 0 ? '+' : ''}{computedDelta})
+            </span>
+          )}
+        </p>
       </div>
-
-      <div className="field">
-        <span className="field__label">結果VR</span>
-        <div className="stepper">
-          <button className="btn stepper__btn" onClick={() => setRatingAfter(v => Math.max(0, v - 1))}>
-            −
-          </button>
-          <input
-            className="input stepper__input"
-            type="number"
-            min={0}
-            value={ratingAfter}
-            onChange={e => setRatingAfter(Math.max(0, Number(e.target.value) || 0))}
-          />
-          <button className="btn stepper__btn" onClick={() => setRatingAfter(v => v + 1)}>
-            ＋
-          </button>
-        </div>
-      </div>
-
-      <p className="result__vr">
-        現在VR: {currentVr ?? '—'}
-        {' → '}
-        <strong>{ratingAfter}</strong>
-        {computedDelta !== null && (
-          <span className={computedDelta >= 0 ? 'records__delta--pos' : 'records__delta--neg'}>
-            {' '}({computedDelta >= 0 ? '+' : ''}{computedDelta})
-          </span>
-        )}
-      </p>
 
       {assistTarget && (
         <TargetAssist
@@ -1081,54 +1285,64 @@ export function LoungeResultForm({
         />
       )}
 
-      <div className="field">
-        <span className="field__label">順位（1〜{maxPlacement}）</span>
-        <div className="stepper">
-          <button
-            className="btn stepper__btn"
-            onClick={() => handlePlacementChange(Math.max(1, placement - 1))}
-          >
-            −
-          </button>
-          <input
-            className="input stepper__input"
-            type="number"
-            min={1}
-            max={maxPlacement}
-            value={placement}
-            onChange={e => handlePlacementChange(Math.min(maxPlacement, Math.max(1, Number(e.target.value) || 1)))}
-          />
-          <button
-            className="btn stepper__btn"
-            onClick={() => handlePlacementChange(Math.min(maxPlacement, placement + 1))}
-          >
-            ＋
-          </button>
+      <div className="result__grid">
+        <div className="field">
+          <span className="field__label">順位（1〜{maxPlacement}）</span>
+          <div className="stepper">
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => handlePlacementChange(Math.max(1, placement - 1))}
+            >
+              −
+            </button>
+            <input
+              className="input stepper__input"
+              type="number"
+              min={1}
+              max={maxPlacement}
+              value={placement}
+              onChange={e => handlePlacementChange(Math.min(maxPlacement, Math.max(1, Number(e.target.value) || 1)))}
+            />
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => handlePlacementChange(Math.min(maxPlacement, placement + 1))}
+            >
+              ＋
+            </button>
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="field__label">スコア</span>
+          <div className="stepper">
+            <button type="button" className="btn stepper__btn" onClick={() => setScore(s => Math.max(0, s - 1))}>
+              −
+            </button>
+            <input
+              className="input stepper__input"
+              type="number"
+              min={0}
+              value={score}
+              onChange={e => setScore(Math.max(0, Number(e.target.value) || 0))}
+            />
+            <button type="button" className="btn stepper__btn" onClick={() => setScore(s => s + 1)}>
+              ＋
+            </button>
+          </div>
+          <p className="hint">順位から自動入力されます。必要なら修正できます。</p>
         </div>
       </div>
 
-      <div className="field">
-        <span className="field__label">スコア</span>
-        <div className="stepper">
-          <button className="btn stepper__btn" onClick={() => setScore(s => Math.max(0, s - 1))}>
-            −
-          </button>
-          <input
-            className="input stepper__input"
-            type="number"
-            min={0}
-            value={score}
-            onChange={e => setScore(Math.max(0, Number(e.target.value) || 0))}
-          />
-          <button className="btn stepper__btn" onClick={() => setScore(s => s + 1)}>
-            ＋
-          </button>
-        </div>
-        <p className="hint">順位から自動入力されます。必要なら修正できます。</p>
-        <p className="hint">合計スコア: {currentTotalScore}pt　→　保存後: {currentTotalScore + score}pt</p>
+      <div className="result__telemetry">
+        <p className="result__vr">
+          合計スコア: {currentTotalScore}pt{' → '}<strong>{currentTotalScore + score}pt</strong>
+        </p>
       </div>
 
       {assistTarget && <NoteAddPanel kind={assistTarget.kind} id={assistTarget.id} />}
+      {assistTarget && <AnnotationEditPanel kind={assistTarget.kind} id={assistTarget.id} routes={routes} courseMap={courseMap} />}
 
       <button
         className="btn btn--primary"
@@ -1184,17 +1398,39 @@ export function SessionSidebar({
         const diff = currentLoungeScore - currentPar
         return (
           <>
-            <p className="sidebar__progress">Race {racesDone} / 12</p>
-            <p className="sidebar__progress">合計スコア: {currentLoungeScore}pt</p>
-            <p className="sidebar__progress">
-              現在の中央値(目安): {currentPar}pt{' '}
-              {racesDone > 0 && (
-                <span className={diff >= 0 ? 'records__delta--pos' : 'records__delta--neg'}>
-                  ({diff >= 0 ? '+' : ''}{diff})
-                </span>
-              )}
-            </p>
-            <p className="sidebar__progress">12レース時の中央値(目安): {fullPar}pt</p>
+            <div className="lounge-progress-bar" aria-label={`12レース中 ${racesDone} レース完了`}>
+              {Array.from({ length: 12 }, (_, idx) => (
+                <span
+                  key={idx}
+                  className={`lounge-progress-bar__seg${idx < racesDone ? ' lounge-progress-bar__seg--done' : ''}`}
+                />
+              ))}
+            </div>
+            <div className="sidebar__stats">
+              <div className="sidebar__stat">
+                <div className="sidebar__stat-label">進行</div>
+                <div className="sidebar__stat-value">{racesDone} / 12</div>
+              </div>
+              <div className="sidebar__stat">
+                <div className="sidebar__stat-label">合計スコア</div>
+                <div className="sidebar__stat-value">{currentLoungeScore}pt</div>
+              </div>
+              <div className="sidebar__stat">
+                <div className="sidebar__stat-label">現在目安比</div>
+                <div className="sidebar__stat-value">
+                  {currentPar}pt{' '}
+                  {racesDone > 0 && (
+                    <span className={diff >= 0 ? 'records__delta--pos' : 'records__delta--neg'}>
+                      ({diff >= 0 ? '+' : ''}{diff})
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="sidebar__stat">
+                <div className="sidebar__stat-label">12R 目安</div>
+                <div className="sidebar__stat-value">{fullPar}pt</div>
+              </div>
+            </div>
           </>
         )
       })()}
