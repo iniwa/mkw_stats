@@ -1457,9 +1457,12 @@ textarea.input {
 
 .selector__course-map {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+.selector__course-map > .wmp {
+  margin-bottom: 0;
 }
 
 .selector__candidates {
@@ -1504,12 +1507,6 @@ textarea.input {
   width: fit-content;
   padding: 0.45rem 0;
   font-size: var(--fs-sm);
-}
-
-@media (max-width: 760px) {
-  .selector__course-map {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 640px) {
