@@ -22,6 +22,7 @@ import { RouteDetail } from '../RouteDetail'
 import { TargetImage } from '../TargetImage'
 import { TargetAssist } from '../TargetAssist'
 import { WorldMapPicker } from '../WorldMapPicker'
+import { addedCourseIds, addedCoursesByLocation } from './courseMapGroups'
 import {
   ITEM_TABLE_PHASES,
   ITEM_TABLE_SOURCE,
@@ -344,7 +345,7 @@ export function CourseSelector({
   rankedPlayerCount,
   onRankedPlayerCountChange,
   onResolve,
-  onSelectDirectCourse,
+  onSelectCourse,
   onMapPointUpdated,
 }: {
   mapPoints: MapPoint[]
@@ -354,22 +355,17 @@ export function CourseSelector({
   rankedPlayerCount: number
   onRankedPlayerCountChange: (n: number) => void
   onResolve: (fromId: string, toId: string) => void
-  onSelectDirectCourse: (course: Course) => void
+  onSelectCourse: (course: Course) => void
   onMapPointUpdated: (mp: MapPoint) => void
 }) {
-  const [selectionMode, setSelectionMode] = useState<'map' | 'direct'>('map')
+  const [selectionMode, setSelectionMode] = useState<'course' | 'route' | 'direct'>('course')
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
-  // コースオンリーモード: ON の間は「到着 = 出発」を自動適用し、通常3周コース固定で選ぶ。
-  const [courseOnly, setCourseOnly] = useState(false)
+  const [locationId, setLocationId] = useState('')
+  const [mapCourseId, setMapCourseId] = useState('')
   const [directQuery, setDirectQuery] = useState('')
   const [directCourseId, setDirectCourseId] = useState('')
   const resolving = busy === 'resolve'
-
-  // コースオンリーモード中は到着地点を常に出発地点へ同期する。
-  useEffect(() => {
-    if (courseOnly && toId !== fromId) setToId(fromId)
-  }, [courseOnly, fromId, toId])
 
   const activeCourses = useMemo(
     () => courses.filter(c => c.is_active).sort((a, b) => a.sort_order - b.sort_order),
@@ -383,17 +379,21 @@ export function CourseSelector({
     () => activeCourses.find(c => c.id === directCourseId) ?? null,
     [activeCourses, directCourseId],
   )
-  const mapPointCourseIds = useMemo(
-    () => new Set(mapPoints.map(mp => mp.course_id).filter((id): id is string => id !== null)),
+  const courseCounts = useMemo(
+    () => new Map(mapPoints.map(mp => [mp.id, mp.course_id ? 1 + (addedCoursesByLocation[mp.course_id]?.length ?? 0) : 0])),
     [mapPoints],
   )
+  const location = mapPoints.find(mp => mp.id === locationId)
+  const baseCourseId = location?.course_id
+  const variantIds = baseCourseId ? addedCoursesByLocation[baseCourseId] ?? [] : []
+  const locationCourses = activeCourses.filter(course => course.id === baseCourseId || variantIds.includes(course.id))
+  const selectedMapCourse = locationCourses.find(course => course.id === (variantIds.length ? mapCourseId : baseCourseId))
 
   const fromMp = mapPoints.find(mp => mp.id === fromId)
   const toMp = mapPoints.find(mp => mp.id === toId)
   const samePoint = fromId !== '' && fromId === toId
 
-  // 確認可能か: コースオンリーは出発のみ、通常は出発・到着の両方が必要。
-  const canConfirmMap = courseOnly ? fromId !== '' : fromId !== '' && toId !== ''
+  const canConfirmRoute = Boolean(fromMp && toMp)
 
   const swap = () => {
     const t = fromId
@@ -401,14 +401,14 @@ export function CourseSelector({
     setToId(t)
   }
 
-  const confirmMap = () => {
-    if (!canConfirmMap || resolving) return
-    onResolve(fromId, courseOnly ? fromId : toId)
+  const selectLocation = (id: string) => {
+    if (id !== locationId) setMapCourseId('')
+    setLocationId(id)
   }
 
   const confirmDirect = () => {
     if (!selectedDirectCourse || resolving) return
-    onSelectDirectCourse(selectedDirectCourse)
+    onSelectCourse(selectedDirectCourse)
   }
 
   const clampRanked = (n: number) => Math.min(24, Math.max(1, n || 1))
@@ -417,21 +417,28 @@ export function CourseSelector({
     <div className="selector">
       <div className="panel__head">
         <h3 className="panel__title">コース選択</h3>
-        <div className="seg" role="tablist" aria-label="選択方式">
+        <div className="seg selector__modes" role="group" aria-label="選択方式">
           <button
             type="button"
-            role="tab"
-            aria-selected={selectionMode === 'map'}
+            aria-pressed={selectionMode === 'course'}
             disabled={resolving}
-            className={`seg__btn${selectionMode === 'map' ? ' seg__btn--on' : ''}`}
-            onClick={() => setSelectionMode('map')}
+            className={`seg__btn${selectionMode === 'course' ? ' seg__btn--on' : ''}`}
+            onClick={() => setSelectionMode('course')}
           >
-            マップ / ルート
+            マップでコース選択
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={selectionMode === 'direct'}
+            aria-pressed={selectionMode === 'route'}
+            disabled={resolving}
+            className={`seg__btn${selectionMode === 'route' ? ' seg__btn--on' : ''}`}
+            onClick={() => setSelectionMode('route')}
+          >
+            出発・到着で選択
+          </button>
+          <button
+            type="button"
+            aria-pressed={selectionMode === 'direct'}
             disabled={resolving}
             className={`seg__btn${selectionMode === 'direct' ? ' seg__btn--on' : ''}`}
             onClick={() => setSelectionMode('direct')}
@@ -441,22 +448,45 @@ export function CourseSelector({
         </div>
       </div>
 
-      {selectionMode === 'map' ? (
+      {source === 'ranked' && (
+        <div className="field">
+          <span className="field__label">出走人数（1〜24人・観戦者を除く）</span>
+          <div className="stepper">
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount - 1))}
+            >
+              −
+            </button>
+            <input
+              className="input stepper__input"
+              type="number"
+              min={1}
+              max={24}
+              value={rankedPlayerCount}
+              onChange={e => onRankedPlayerCountChange(clampRanked(Number(e.target.value)))}
+            />
+            <button
+              type="button"
+              className="btn stepper__btn"
+              onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount + 1))}
+            >
+              ＋
+            </button>
+          </div>
+          <p className="hint">確認画面・結果入力画面でも変更できます。</p>
+        </div>
+      )}
+
+      {selectionMode === 'route' && (
         <>
           <div className="selector__toolbar">
             <div className="btn-row" style={{ marginTop: 0 }}>
               <button
                 type="button"
-                className={`btn${courseOnly ? ' btn--accent' : ''}`}
-                aria-pressed={courseOnly}
-                onClick={() => setCourseOnly(v => !v)}
-              >
-                コースオンリー: {courseOnly ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
                 className="btn"
-                disabled={courseOnly || !fromId || !toId}
+                disabled={!canConfirmRoute || resolving}
                 onClick={swap}
               >
                 ⇄ 入れ替え
@@ -465,60 +495,27 @@ export function CourseSelector({
             <button
               type="button"
               className="btn btn--primary"
-              disabled={!canConfirmMap || resolving}
-              onClick={confirmMap}
+              disabled={!canConfirmRoute || resolving}
+              onClick={() => onResolve(fromId, toId)}
             >
               コースを確認
             </button>
           </div>
 
           <p className="hint">
-            {courseOnly
-              ? '出発地点を選ぶと、その地点の通常3周コースになります（到着 = 出発）。追加コースを選ぶ場合は「コース直接選択」を使用してください。'
-              : '出発地点と到着地点を選びます。同じ地点を選ぶと通常3周コース、異なる地点を選ぶと道中コースになります。'}
+            出発地点と到着地点を選びます。各地点の追加コースは「マップでコース選択」から選べます。
           </p>
 
-          {/* A-3: 野良VR時は参加人数をこの時点から入力できる */}
-          {source === 'ranked' && (
-            <div className="field">
-              <span className="field__label">出走人数（1〜24人・観戦者を除く）</span>
-              <div className="stepper">
-                <button
-                  type="button"
-                  className="btn stepper__btn"
-                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount - 1))}
-                >
-                  −
-                </button>
-                <input
-                  className="input stepper__input"
-                  type="number"
-                  min={1}
-                  max={24}
-                  value={rankedPlayerCount}
-                  onChange={e => onRankedPlayerCountChange(clampRanked(Number(e.target.value)))}
-                />
-                <button
-                  type="button"
-                  className="btn stepper__btn"
-                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount + 1))}
-                >
-                  ＋
-                </button>
-              </div>
-              <p className="hint">確認画面・結果入力画面でも変更できます。</p>
-            </div>
-          )}
-
           <WorldMapPicker
+            key="route"
             mapPoints={mapPoints}
             fromId={fromId}
             toId={toId}
             onSelectFrom={setFromId}
-            onSelectTo={courseOnly ? setFromId : setToId}
+            onSelectTo={setToId}
             onMapPointUpdated={onMapPointUpdated}
           />
-          <div className={`selector__pickers${courseOnly ? ' selector__pickers--single' : ''}`}>
+          <div className="selector__pickers">
             <MapPointPicker
               id="from-mp"
               label="出発地点"
@@ -526,30 +523,91 @@ export function CourseSelector({
               selectedId={fromId}
               onSelect={setFromId}
             />
-            {!courseOnly && (
-              <MapPointPicker
-                id="to-mp"
-                label="到着地点"
-                mapPoints={mapPoints}
-                selectedId={toId}
-                onSelect={setToId}
-              />
-            )}
+            <MapPointPicker
+              id="to-mp"
+              label="到着地点"
+              mapPoints={mapPoints}
+              selectedId={toId}
+              onSelect={setToId}
+            />
           </div>
           {(fromId || toId) && (
             <div className="selector__summary">
               <span>{fromMp ? mapPointLabel(fromMp) : '—'}</span>
               <span className="selector__arrow">→</span>
-              <span>{courseOnly ? (fromMp ? mapPointLabel(fromMp) : '—') : (toMp ? mapPointLabel(toMp) : '—')}</span>
-              {canConfirmMap && (
-                <span className={`tag tag--${courseOnly || samePoint ? 'course' : 'route'}`}>
-                  {courseOnly || samePoint ? '通常コース' : '道中コース'}
+              <span>{toMp ? mapPointLabel(toMp) : '—'}</span>
+              {canConfirmRoute && (
+                <span className={`tag tag--${samePoint ? 'course' : 'route'}`}>
+                  {samePoint ? '通常コース' : '道中コース'}
                 </span>
               )}
             </div>
           )}
         </>
-      ) : (
+      )}
+
+      {selectionMode === 'course' && (
+        <>
+          <div className="selector__course-map">
+            <WorldMapPicker
+              key="course"
+              mapPoints={mapPoints}
+              fromId={locationId}
+              toId=""
+              onSelectFrom={selectLocation}
+              onSelectTo={selectLocation}
+              onMapPointUpdated={onMapPointUpdated}
+              courseCounts={courseCounts}
+            />
+            <section className="selector__candidates" aria-labelledby="course-candidates-title">
+              <h4 id="course-candidates-title">{location ? location.label_ja : '地点のコース'}</h4>
+              {!location && <p className="hint">マップの地点を選ぶと候補が表示されます。</p>}
+              {location && locationCourses.length < (courseCounts.get(location.id) ?? 0) && (
+                <p className="hint">一部のコースがコース一覧に登録されていません。</p>
+              )}
+              {location && locationCourses.length === 0 && <p className="hint">選択できるコースがありません。</p>}
+              <div className="selector__candidate-list">
+                {locationCourses.map(course => (
+                  <button
+                    key={course.id}
+                    type="button"
+                    disabled={resolving}
+                    aria-pressed={course.id === selectedMapCourse?.id}
+                    className={`mp-picker__item${course.id === selectedMapCourse?.id ? ' mp-picker__item--selected' : ''}`}
+                    onClick={() => setMapCourseId(course.id)}
+                  >
+                    <span className="mp-picker__item-ja">{courseName(course)}</span>
+                    <span className="tag">{course.id === baseCourseId ? '既存' : '追加'}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="selector__selected-course" role="status">
+                {selectedMapCourse ? `選択中　${courseName(selectedMapCourse)}` : 'コース未選択'}
+              </p>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={!selectedMapCourse || resolving}
+                onClick={() => { if (selectedMapCourse) onSelectCourse(selectedMapCourse) }}
+              >
+                {resolving ? '確認中…' : 'このコースを確認'}
+              </button>
+            </section>
+          </div>
+          <details className="selector__location-list">
+            <summary>地点をリストから選ぶ</summary>
+            <MapPointPicker
+              id="course-location"
+              label="コースの地点"
+              mapPoints={mapPoints}
+              selectedId={locationId}
+              onSelect={selectLocation}
+            />
+          </details>
+        </>
+      )}
+
+      {selectionMode === 'direct' && (
         <>
           <div className="selector__toolbar">
             <span className="hint" style={{ margin: 0 }}>
@@ -565,36 +623,6 @@ export function CourseSelector({
             </button>
           </div>
 
-          {source === 'ranked' && (
-            <div className="field">
-              <span className="field__label">出走人数（1〜24人・観戦者を除く）</span>
-              <div className="stepper">
-                <button
-                  type="button"
-                  className="btn stepper__btn"
-                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount - 1))}
-                >
-                  −
-                </button>
-                <input
-                  className="input stepper__input"
-                  type="number"
-                  min={1}
-                  max={24}
-                  value={rankedPlayerCount}
-                  onChange={e => onRankedPlayerCountChange(clampRanked(Number(e.target.value)))}
-                />
-                <button
-                  type="button"
-                  className="btn stepper__btn"
-                  onClick={() => onRankedPlayerCountChange(clampRanked(rankedPlayerCount + 1))}
-                >
-                  ＋
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="mp-picker">
             <label className="field__label" htmlFor="direct-course-search">
               コース検索（日本語名 / 英語名 / 略称）
@@ -606,7 +634,7 @@ export function CourseSelector({
                 type="text"
                 placeholder="コース名で絞り込み…"
                 value={directQuery}
-                onChange={e => setDirectQuery(e.target.value)}
+                onChange={e => { setDirectQuery(e.target.value); setDirectCourseId('') }}
               />
               {(directQuery || directCourseId) && (
                 <button
@@ -625,7 +653,7 @@ export function CourseSelector({
               ) : (
                 filteredDirectCourses.map(course => {
                   const selected = course.id === directCourseId
-                  const isAddedVariant = !mapPointCourseIds.has(course.id)
+                  const isAddedVariant = addedCourseIds.has(course.id)
                   return (
                     <button
                       key={course.id}
@@ -633,7 +661,7 @@ export function CourseSelector({
                       disabled={resolving}
                       className={`mp-picker__item${selected ? ' mp-picker__item--selected' : ''}`}
                       onClick={() => setDirectCourseId(course.id)}
-                      onDoubleClick={() => { if (!resolving) onSelectDirectCourse(course) }}
+                      onDoubleClick={() => { if (!resolving) onSelectCourse(course) }}
                       aria-pressed={selected}
                     >
                       {selected && <span className="mp-picker__badge">選択中</span>}
@@ -729,7 +757,9 @@ export function SelectionConfirm({
       </div>
       <p className="confirm__kind">
         <span className={`tag tag--${resolved.kind}`}>
-          {resolved.kind === 'course' ? '通常コース' : '道中コース'}
+          {resolved.kind === 'course' || resolved.route?.from_course_id === resolved.route?.to_course_id
+            ? '通常コース'
+            : '道中コース'}
         </span>
         <span className="confirm__name">{resolved.display_name}</span>
       </p>

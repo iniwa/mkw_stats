@@ -31,6 +31,7 @@ export function WorldMapPicker({
   onSelectFrom,
   onSelectTo,
   onMapPointUpdated,
+  courseCounts,
 }: {
   mapPoints: MapPoint[]
   fromId: string
@@ -38,6 +39,7 @@ export function WorldMapPicker({
   onSelectFrom: (id: string) => void
   onSelectTo: (id: string) => void
   onMapPointUpdated: (mp: MapPoint) => void
+  courseCounts?: ReadonlyMap<string, number>
 }) {
   const [mapFailed, setMapFailed] = useState(false)
   const [activeRole, setActiveRole] = useState<SelectRole>('from')
@@ -68,6 +70,10 @@ export function WorldMapPicker({
 
   const handleMarkerClick = (id: string) => {
     if (calibrating) return
+    if (courseCounts) {
+      onSelectFrom(id)
+      return
+    }
     if (activeRole === 'from') {
       onSelectFrom(id)
       setActiveRole('to')
@@ -116,25 +122,31 @@ export function WorldMapPicker({
       <div className="wmp__controls">
         {!calibrating ? (
           <>
-            <button
-              className={`wmp__role-btn${activeRole === 'from' ? ' wmp__role-btn--active' : ''}`}
-              onClick={() => setActiveRole('from')}
-            >
-              <span className="wmp__role-label">出発</span>
-              <span className={fromLabel ? 'wmp__role-name' : 'wmp__role-empty'}>
-                {fromLabel ?? '未選択'}
-              </span>
-            </button>
-            <span className="wmp__arrow">→</span>
-            <button
-              className={`wmp__role-btn${activeRole === 'to' ? ' wmp__role-btn--active' : ''}`}
-              onClick={() => setActiveRole('to')}
-            >
-              <span className="wmp__role-label">到着</span>
-              <span className={toLabel ? 'wmp__role-name' : 'wmp__role-empty'}>
-                {toLabel ?? '未選択'}
-              </span>
-            </button>
+            {courseCounts ? (
+              <span className="wmp__location">{fromLabel ?? 'マップ上の地点を選択'}</span>
+            ) : (
+              <>
+                <button
+                  className={`wmp__role-btn${activeRole === 'from' ? ' wmp__role-btn--active' : ''}`}
+                  onClick={() => setActiveRole('from')}
+                >
+                  <span className="wmp__role-label">出発</span>
+                  <span className={fromLabel ? 'wmp__role-name' : 'wmp__role-empty'}>
+                    {fromLabel ?? '未選択'}
+                  </span>
+                </button>
+                <span className="wmp__arrow">→</span>
+                <button
+                  className={`wmp__role-btn${activeRole === 'to' ? ' wmp__role-btn--active' : ''}`}
+                  onClick={() => setActiveRole('to')}
+                >
+                  <span className="wmp__role-label">到着</span>
+                  <span className={toLabel ? 'wmp__role-name' : 'wmp__role-empty'}>
+                    {toLabel ?? '未選択'}
+                  </span>
+                </button>
+              </>
+            )}
             <button className="wmp__calib-btn" onClick={() => setCalibrating(true)}>
               ✎ 調整
             </button>
@@ -166,8 +178,11 @@ export function WorldMapPicker({
           const isTo = mp.id === toId
           const isDragging = draggingId === mp.id
           const isSaving = savingId === mp.id
+          const courseCount = calibrating ? undefined : courseCounts?.get(mp.id)
+          const hasVariants = courseCount !== undefined && courseCount > 1
           const pos = isDragging && dragPos ? dragPos : { x: mp.x, y: mp.y }
           const classes = ['wmp-marker']
+          if (hasVariants) classes.push('wmp-marker--group')
           if (isFrom) classes.push('wmp-marker--from')
           if (isTo) classes.push('wmp-marker--to')
           if (calibrating) classes.push('wmp-marker--calib')
@@ -184,10 +199,11 @@ export function WorldMapPicker({
               onPointerMove={e => handlePointerMove(e, mp)}
               onPointerUp={e => { void handlePointerUp(e, mp) }}
               title={mp.label_ja}
-              aria-label={mp.label_ja}
+              aria-label={hasVariants ? `${mp.label_ja}（${courseCount}コース）` : mp.label_ja}
               aria-pressed={!calibrating && (isFrom || isTo)}
             >
               <MarkerContent mp={mp} />
+              {hasVariants && <span className="wmp-marker__count" aria-hidden="true">{courseCount}</span>}
             </button>
           )
         })}

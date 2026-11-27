@@ -1451,8 +1451,65 @@ textarea.input {
   margin-top: 0.5rem;
 }
 
-.selector__pickers--single {
-  grid-template-columns: 1fr;
+.selector__modes {
+  flex-wrap: wrap;
+}
+
+.selector__course-map {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.selector__candidates {
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.selector__candidates h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.selector__candidate-list {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.selector__candidate-list .mp-picker__item {
+  min-height: 2.5rem;
+  justify-content: space-between;
+}
+
+.selector__candidate-list .mp-picker__item-ja {
+  white-space: normal;
+}
+
+.selector__selected-course {
+  margin: 0.65rem 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.selector__candidates > .btn {
+  width: 100%;
+}
+
+.selector__location-list > summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 0.45rem 0;
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 760px) {
+  .selector__course-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 640px) {
@@ -1824,6 +1881,13 @@ textarea.input {
   margin-bottom: 0.5rem;
 }
 
+.wmp__location {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
 .wmp__role-btn {
   display: flex;
   align-items: center;
@@ -1938,6 +2002,29 @@ textarea.input {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.wmp-marker--group {
+  overflow: visible;
+  border-color: var(--accent);
+}
+
+.wmp-marker--group .wmp-marker__icon {
+  border-radius: 50%;
+}
+
+.wmp-marker__count {
+  position: absolute;
+  right: -0.44rem;
+  top: -0.35rem;
+  min-width: 0.95rem;
+  padding-inline: 0.13rem;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: #101820;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 0.95rem;
 }
 
 .wmp-marker__text {

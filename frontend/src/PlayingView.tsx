@@ -32,6 +32,7 @@ import {
   SessionStart,
   StepIndicator,
 } from './playing/components'
+import { addedCourseIds } from './playing/courseMapGroups'
 
 type LoadState = 'loading' | 'ready' | 'error'
 
@@ -260,7 +261,16 @@ export default function PlayingView() {
       try {
         const result = await api.resolveSelection(fromId, toId)
         if (resolveSeqRef.current === seq) {
-          setResolved(result)
+          const name = result.route
+            ? routeName(result.route, coursesById)
+            : result.course ? courseName(result.course) : result.display_name
+          setResolved({ ...result, display_name: name, confirm_message: `${name} でいいですか？` })
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404 && resolveSeqRef.current === seq) {
+          setActionError('この出発・到着の組み合わせは選択できません。地点を選び直してください。')
+        } else {
+          throw err
         }
       } finally {
         if (resolveSeqRef.current === seq) {
@@ -270,9 +280,11 @@ export default function PlayingView() {
     })
   }
 
-  const selectDirectCourse = (course: Course) => {
+  const selectCourse = (course: Course) => {
     if (resolvingRef.current) return
-    const matchingPoint = mapPoints.find(mp => mp.course_id === course.id)
+    const matchingPoint = addedCourseIds.has(course.id)
+      ? undefined
+      : mapPoints.find(mp => mp.course_id === course.id)
     if (matchingPoint) {
       void resolveSelection(matchingPoint.id, matchingPoint.id)
       return
@@ -283,7 +295,7 @@ export default function PlayingView() {
       course,
       route: null,
       display_name: courseName(course),
-      confirm_message: `${courseName(course)}（通常コース・直接選択）`,
+      confirm_message: `${courseName(course)} でいいですか？`,
     })
   }
 
@@ -435,7 +447,7 @@ export default function PlayingView() {
                 rankedPlayerCount={rankedPlayerCountDraft}
                 onRankedPlayerCountChange={setRankedPlayerCountDraft}
                 onResolve={resolveSelection}
-                onSelectDirectCourse={selectDirectCourse}
+                onSelectCourse={selectCourse}
                 onMapPointUpdated={handleMapPointUpdated}
               />
             )}
