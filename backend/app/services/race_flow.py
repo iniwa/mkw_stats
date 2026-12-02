@@ -198,15 +198,14 @@ def delete_session(db: Session, session_id: uuid.UUID) -> None:
 # Races
 # --------------------------------------------------------------------------
 def _next_race_no(db: Session, session_id: uuid.UUID) -> int:
-    count = db.scalar(
-        select(func.count())
-        .select_from(RaceRecord)
+    last_race_no = db.scalar(
+        select(func.max(RaceRecord.race_no))
         .where(
             RaceRecord.session_id == session_id,
             RaceRecord.status != RaceStatus.cancelled,
         )
     )
-    return (count or 0) + 1
+    return (last_race_no or 0) + 1
 
 
 def _validate_target(db: Session, course_id: str | None, route_id: str | None) -> None:
@@ -430,33 +429,26 @@ def cancel_race(db: Session, race_id: uuid.UUID) -> RaceRecord:
     if race.status == RaceStatus.completed:
         _revert_race_effects(db, race)
     race.status = RaceStatus.cancelled
+    db.flush()
+    session = db.get(PlaySession, race.session_id)
+    if session is not None:
+        _sync_lounge_auto_finish(db, session)
     db.commit()
     db.refresh(race)
     return race
 
 
 def undo_last_race(db: Session, session_id: uuid.UUID) -> RaceRecord:
-    session = get_session(db, session_id)
+    get_session(db, session_id)
     race = db.scalars(
         select(RaceRecord)
         .where(
             RaceRecord.session_id == session_id,
             RaceRecord.status != RaceStatus.cancelled,
         )
-        .order_by(RaceRecord.race_no.desc())
+        .order_by(RaceRecord.race_no.desc().nulls_last(), RaceRecord.created_at.desc())
     ).first()
     if race is None:
         raise HTTPException(404, "no race to undo in this session")
 
-    if race.status == RaceStatus.completed:
-        _revert_race_effects(db, race)
-    race.status = RaceStatus.cancelled
-
-    # Reopen a session that auto-finished, so the undone race can be redone.
-    if session.status == SessionStatus.completed:
-        session.status = SessionStatus.active
-        session.completed_at = None
-
-    db.commit()
-    db.refresh(race)
-    return race
+    return cancel_race(db, race.id)

@@ -1411,6 +1411,28 @@ def test_mmr_sync_mkworld24p_change_does_not_match_12p_session(seeded_client, db
     assert body["updated_session"] is None
 
 
+def test_mmr_sync_second_stream_failure_preserves_existing_data(seeded_client, db_session):
+    now = datetime.now(timezone.utc)
+    session = _completed_lounge_session(db_session, completed_at=now - timedelta(minutes=30))
+    session_url = f"/api/v1/play-sessions/{session.id}"
+    settings_url = "/api/v1/settings"
+    seeded_client.patch(settings_url, json={"lounge_player_id": "12345"})
+    before = seeded_client.get(settings_url).json()
+    first_stream = _player_details(1100, [_mmr_change(5001, 1100, 100)])
+
+    with patch(
+        "app.services.lounge_mmr._fetch_player_details",
+        side_effect=[first_stream, RuntimeError("second stream unavailable")],
+    ) as fetch:
+        response = seeded_client.post("/api/v1/lounge/mmr-sync")
+
+    assert response.status_code == 502
+    assert fetch.call_args_list[0].args == ("12345", 2, "mkworld12p")
+    assert fetch.call_args_list[1].args == ("12345", 2, "mkworld24p")
+    assert seeded_client.get(settings_url).json() == before
+    assert seeded_client.get(session_url).json()["lounge_mmr_table_id"] is None
+
+
 def test_mmr_sync_season1_fetches_only_mkworld(seeded_client, db_session):
     now = datetime.now(timezone.utc)
     _completed_lounge_session(db_session, completed_at=now - timedelta(minutes=30), player_count=24)

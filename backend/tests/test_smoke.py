@@ -127,6 +127,25 @@ def test_seed_has_same_point_route():
     assert len(same_point) >= 1, "No same-point (3-lap) route in seed data"
 
 
+def test_full_seed_preserves_map_ownership_and_calibration_on_repeat(seeded_client, db_session):
+    from app.seed.initial_data import seed
+
+    map_url = "/api/v1/map-points"
+    points = seeded_client.get(map_url).json()
+    marker = next(point for point in points if point["course_id"] == "mario_circuit")
+    patched = seeded_client.patch(f"{map_url}/{marker['id']}", json={"x": 0.123, "y": 0.456})
+    assert patched.status_code == 200
+    paths = [map_url, "/api/v1/courses", "/api/v1/routes", "/api/v1/vr-accounts"]
+    snapshot = {path: seeded_client.get(path).json() for path in paths}
+
+    seed(db_session)
+
+    assert {path: seeded_client.get(path).json() for path in paths} == snapshot
+    retained_marker = next(point for point in snapshot[map_url] if point["id"] == marker["id"])
+    assert retained_marker["course_id"] == "mario_circuit"
+    assert (retained_marker["x"], retained_marker["y"]) == (0.123, 0.456)
+
+
 def test_seed_has_lounge_12p_banned_route():
     """Seed includes at least one route marked as 12p Lounge banned."""
     from app.seed.initial_data import ROUTES

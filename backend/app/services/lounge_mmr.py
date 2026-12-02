@@ -121,14 +121,9 @@ def _find_best_session(
     lower = change_time - MMR_MATCH_WINDOW
     upper = change_time + MMR_MATCH_WINDOW
 
-    # Determine which player_counts are valid for this game+season combination.
-    if game == "mkworld24p":
-        valid_counts = [24]
-    elif game == "mkworld12p":
-        valid_counts = [12]
-    else:
-        # mkworld season 0/1: shared stream for both 12p and 24p.
-        valid_counts = [12, 24]
+    valid_counts = [
+        count for count in (12, 24) if lounge_game_for_player_count(count, season) == game
+    ]
 
     candidates = db.scalars(
         select(PlaySession).where(
